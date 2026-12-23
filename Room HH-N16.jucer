@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<JUCERPROJECT id="aX558B" name="Room HH-N16" projectType="audioplug" useAppConfig="0"
+              addUsingNamespaceToJuceHeader="0" jucerFormatVersion="1" pluginFormats="buildLV2,buildStandalone,buildVST3"
+              companyName="Haba the Jut" companyWebsite="https://hagenbarz.de"
+              companyEmail="mail@hagenbarz.de" pluginLV2PluginClass="ReverbPlugin"
+              pluginManufacturerCode="HbTJ">
+  <MAINGROUP id="Jb3Zxh" name="Room HH-N16">
+    <GROUP id="{2BE51222-9A10-F482-97EA-4F127DA986E5}" name="Source">
+      <GROUP id="{A1B2C3D4-1001-4000-8000-000000000001}" name="DSP">
+        <FILE id="dspDel1" name="DelayLine.h" compile="0" resource="0" file="Source/DSP/DelayLine.h"/>
+        <FILE id="dspAbs1" name="AbsorptionFilter.h" compile="0" resource="0"
+              file="Source/DSP/AbsorptionFilter.h"/>
+        <FILE id="dspAlp1" name="AllpassDiffusor.h" compile="0" resource="0"
+              file="Source/DSP/AllpassDiffusor.h"/>
+        <FILE id="dspEr01" name="EarlyReflections.h" compile="0" resource="0"
+              file="Source/DSP/EarlyReflections.h"/>
+        <FILE id="dspFdn1" name="HouseholderFDN.h" compile="0" resource="0"
+              file="Source/DSP/HouseholderFDN.h"/>
+        <FILE id="dspEng1" name="RoomHHN16Engine.h" compile="0" resource="0"
+              file="Source/DSP/RoomHHN16Engine.h"/>
+      </GROUP>
+      <GROUP id="{A1B2C3D4-1002-4000-8000-000000000002}" name="Presets">
+        <FILE id="preMgr1" name="PresetManager.h" compile="0" resource="0"
+              file="Source/Presets/PresetManager.h"/>
+      </GROUP>
+      <GROUP id="{A1B2C3D4-1003-4000-8000-000000000003}" name="UI">
+        <FILE id="sC28bC" name="RoomHHN16LookAndFeel.h" compile="0" resource="0"
+              file="Source/UI/RoomHHN16LookAndFeel.h"/>
+        <FILE id="uiViz01" name="ReverbVisualizer.h" compile="0" resource="0"
+              file="Source/UI/ReverbVisualizer.h"/>
+      </GROUP>
+      <FILE id="eEyHvO" name="PluginProcessor.cpp" compile="1" resource="0"
+            file="Source/PluginProcessor.cpp"/>
+      <FILE id="ALWL4F" name="PluginProcessor.h" compile="0" resource="0"
+            file="Source/PluginProcessor.h"/>
+      <FILE id="UgOIr5" name="PluginEditor.cpp" compile="1" resource="0"
+            file="Source/PluginEditor.cpp"/>
+      <FILE id="TDcHA0" name="PluginEditor.h" compile="0" resource="0" file="Source/PluginEditor.h"/>
+    </GROUP>
+  </MAINGROUP>
+  <MODULES>
+    <MODULE id="juce_audio_basics" showAllCode="1" useLocalCopy="0" useGlobalPath="1"/>
+    <MODULE id="juce_audio_devices" showAllCode="1" useLocalCopy="0" useGlobalPath="1"/>
+    <MODULE id="juce_audio_formats" showAllCode="1" useLocalCopy="0" useGlobalPath="1"/>
+    <MODULE id="juce_audio_plugin_client" showAllCode="1" useLocalCopy="0"
+            useGlobalPath="1"/>
+    <MODULE id="juce_audio_processors" showAllCode="1" useLocalCopy="0" useGlobalPath="1"/>
+    <MODULE id="juce_audio_processors_headless" showAllCode="1" useLocalCopy="0"
+            useGlobalPath="1"/>
+    <MODULE id="juce_audio_utils" showAllCode="1" useLocalCopy="0" useGlobalPath="1"/>
+    <MODULE id="juce_core" showAllCode="1" useLocalCopy="0" useGlobalPath="1"/>
+    <MODULE id="juce_data_structures" showAllCode="1" useLocalCopy="0" useGlobalPath="1"/>
+    <MODULE id="juce_events" showAllCode="1" useLocalCopy="0" useGlobalPath="1"/>
+    <MODULE id="juce_graphics" showAllCode="1" useLocalCopy="0" useGlobalPath="1"/>
+    <MODULE id="juce_gui_basics" showAllCode="1" useLocalCopy="0" useGlobalPath="1"/>
+    <MODULE id="juce_gui_extra" showAllCode="1" useLocalCopy="0" useGlobalPath="1"/>
+  </MODULES>
+  <JUCEOPTIONS JUCE_STRICT_REFCOUNTEDPOINTER="1" JUCE_VST3_CAN_REPLACE_VST2="0"/>
+  <EXPORTFORMATS>
+    <LINUX_MAKE targetFolder="Builds/LinuxMakefile">
+      <CONFIGURATIONS>
+        <CONFIGURATION isDebug="0" name="Debug" targetName="Room HH-N16" vst3BinaryLocation="$(HOME)'/.vst3/Haba the Jut'"
+                       optimisation="3"/>
+        <CONFIGURATION isDebug="0" name="Release" targetName="Room HH-N16" extraCompilerFlags="-fno-math-errno -fno-trapping-math"
+                       linkTimeOptimisation="1" vst3BinaryLocation="$(HOME)'/.vst3/Haba the Jut'"/>
+      </CONFIGURATIONS>
+      <MODULEPATHS>
+        <MODULEPATH id="juce_audio_basics" path="../../../git/JUCE/modules"/>
+        <MODULEPATH id="juce_audio_devices" path="../../../git/JUCE/modules"/>
+        <MODULEPATH id="juce_audio_formats" path="../../../git/JUCE/modules"/>
+        <MODULEPATH id="juce_audio_plugin_client" path="../../../git/JUCE/modules"/>
+        <MODULEPATH id="juce_audio_processors" path="../../../git/JUCE/modules"/>
+        <MODULEPATH id="juce_audio_processors_headless" path="../../../git/JUCE/modules"/>
+        <MODULEPATH id="juce_audio_utils" path="../../../git/JUCE/modules"/>
+        <MODULEPATH id="juce_core" path="../../../git/JUCE/modules"/>
+        <MODULEPATH id="juce_data_structures" path="../../../git/JUCE/modules"/>
+        <MODULEPATH id="juce_events" path="../../../git/JUCE/modules"/>
+        <MODULEPATH id="juce_graphics" path="../../../git/JUCE/modules"/>
+        <MODULEPATH id="juce_gui_basics" path="../../../git/JUCE/modules"/>
+        <MODULEPATH id="juce_gui_extra" path="../../../git/JUCE/modules"/>
+      </MODULEPATHS>
+    </LINUX_MAKE>
+  </EXPORTFORMATS>
+</JUCERPROJECT>
