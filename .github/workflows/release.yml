@@ -139,10 +139,14 @@ jobs:
           cp -a "${ARTEFACTS}/Standalone/${PLUGIN_NAME}.app"      "dist/${BASE}/"
           cp -a README.md LICENSE "dist/${BASE}/"
 
-          # Ad-hoc sign bundles so Apple Silicon macOS accepts them cleanly
+          # Ad-hoc sign Apple bundles and the Mach-O binary inside the LV2 folder
           codesign --force --deep --sign - "dist/${BASE}/${PLUGIN_NAME}.vst3"
           codesign --force --deep --sign - "dist/${BASE}/${PLUGIN_NAME}.component"
-          codesign --force --deep --sign - "dist/${BASE}/${PLUGIN_NAME}.lv2"
+          for bin in "dist/${BASE}/${PLUGIN_NAME}.lv2/"*.so "dist/${BASE}/${PLUGIN_NAME}.lv2/"*.dylib; do
+            if [[ -f "${bin}" ]]; then
+              codesign --force --sign - "${bin}"
+            fi
+          done
           codesign --force --deep --sign - "dist/${BASE}/${PLUGIN_NAME}.app"
 
           mkdir -p release-assets
