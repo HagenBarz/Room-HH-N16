@@ -1,0 +1,255 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release tag / version (e.g. v1.0.0)'
+        required: true
+        default: 'v1.0.0'
+
+permissions:
+  contents: write
+
+env:
+  JUCE_TAG: "9.0.7"
+  PLUGIN_NAME: "Room HH-N16"
+  SLUG: "Room-HH-N16"
+
+jobs:
+  build-linux:
+    name: Package Linux x86-64
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Checkout JUCE ${{ env.JUCE_TAG }}
+        uses: actions/checkout@v4
+        with:
+          repository: juce-framework/JUCE
+          ref: ${{ env.JUCE_TAG }}
+          path: _juce
+          fetch-depth: 1
+
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            ninja-build \
+            pkg-config \
+            libasound2-dev \
+            libfontconfig1-dev \
+            libfreetype6-dev \
+            libgl1-mesa-dev \
+            libglu1-mesa-dev \
+            libgtk-3-dev \
+            libx11-dev \
+            libxcomposite-dev \
+            libxcursor-dev \
+            libxext-dev \
+            libxinerama-dev \
+            libxrandr-dev \
+            libxrender-dev
+
+      - name: Configure & Build
+        run: |
+          cmake -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DJUCE_DIR="${{ github.workspace }}/_juce" \
+            -DROOMHHN16_BUILD_TESTS=ON
+          cmake --build build --config Release --parallel
+          ctest --test-dir build -C Release --output-on-failure
+
+      - name: Package Linux archive & SHA256
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
+            TAG="${{ inputs.version }}"
+          fi
+          BASE="${SLUG}-${TAG}-linux-x86_64"
+          ARTEFACTS="build/RoomHHN16_artefacts/Release"
+
+          mkdir -p "dist/${BASE}"
+          cp -a "${ARTEFACTS}/VST3/${PLUGIN_NAME}.vst3" "dist/${BASE}/"
+          cp -a "${ARTEFACTS}/LV2/${PLUGIN_NAME}.lv2"   "dist/${BASE}/"
+          cp -a "${ARTEFACTS}/Standalone/${PLUGIN_NAME}" "dist/${BASE}/"
+
+          strip --strip-unneeded "dist/${BASE}/${PLUGIN_NAME}.vst3/Contents/x86_64-linux/"*.so
+          strip --strip-unneeded "dist/${BASE}/${PLUGIN_NAME}.lv2/"*.so
+          strip --strip-all      "dist/${BASE}/${PLUGIN_NAME}"
+          chmod 755 "dist/${BASE}/${PLUGIN_NAME}"
+
+          install -m 755 packaging/linux/install.sh "dist/${BASE}/install.sh"
+          cp -a README.md LICENSE "dist/${BASE}/"
+
+          mkdir -p release-assets
+          tar -C dist -czf "release-assets/${BASE}.tar.gz" "${BASE}"
+          (cd release-assets && sha256sum "${BASE}.tar.gz" > "${BASE}.sha256")
+          ls -lh release-assets
+
+      - name: Upload Linux release assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-linux
+          path: release-assets/*
+
+  build-macos:
+    name: Package macOS Universal
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Checkout JUCE ${{ env.JUCE_TAG }}
+        uses: actions/checkout@v4
+        with:
+          repository: juce-framework/JUCE
+          ref: ${{ env.JUCE_TAG }}
+          path: _juce
+          fetch-depth: 1
+
+      - name: Configure & Build
+        run: |
+          cmake -B build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 \
+            -DJUCE_DIR="${{ github.workspace }}/_juce" \
+            -DROOMHHN16_BUILD_TESTS=ON
+          cmake --build build --config Release --parallel
+          ctest --test-dir build -C Release --output-on-failure
+
+      - name: Package macOS archive & SHA256
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
+            TAG="${{ inputs.version }}"
+          fi
+          BASE="${SLUG}-${TAG}-macos-universal"
+          ARTEFACTS="build/RoomHHN16_artefacts/Release"
+
+          mkdir -p "dist/${BASE}"
+          cp -a "${ARTEFACTS}/VST3/${PLUGIN_NAME}.vst3"           "dist/${BASE}/"
+          cp -a "${ARTEFACTS}/AU/${PLUGIN_NAME}.component"        "dist/${BASE}/"
+          cp -a "${ARTEFACTS}/LV2/${PLUGIN_NAME}.lv2"             "dist/${BASE}/"
+          cp -a "${ARTEFACTS}/Standalone/${PLUGIN_NAME}.app"      "dist/${BASE}/"
+          cp -a README.md LICENSE "dist/${BASE}/"
+
+          # Ad-hoc sign bundles so Apple Silicon macOS accepts them cleanly
+          codesign --force --deep --sign - "dist/${BASE}/${PLUGIN_NAME}.vst3"
+          codesign --force --deep --sign - "dist/${BASE}/${PLUGIN_NAME}.component"
+          codesign --force --deep --sign - "dist/${BASE}/${PLUGIN_NAME}.lv2"
+          codesign --force --deep --sign - "dist/${BASE}/${PLUGIN_NAME}.app"
+
+          mkdir -p release-assets
+          ditto -c -k --sequesterRsrc --keepParent "dist/${BASE}" "release-assets/${BASE}.zip"
+          (cd release-assets && shasum -a 256 "${BASE}.zip" > "${BASE}.sha256")
+          ls -lh release-assets
+
+      - name: Upload macOS release assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-macos
+          path: release-assets/*
+
+  build-windows:
+    name: Package Windows x64
+    runs-on: windows-2022
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Checkout JUCE ${{ env.JUCE_TAG }}
+        uses: actions/checkout@v4
+        with:
+          repository: juce-framework/JUCE
+          ref: ${{ env.JUCE_TAG }}
+          path: _juce
+          fetch-depth: 1
+
+      - name: Configure & Build
+        shell: pwsh
+        run: |
+          cmake -B build -A x64 `
+            -DJUCE_DIR="${{ github.workspace }}/_juce" `
+            -DROOMHHN16_BUILD_TESTS=ON
+          cmake --build build --config Release --parallel
+          ctest --test-dir build -C Release --output-on-failure
+
+      - name: Package Windows archive & SHA256
+        shell: pwsh
+        run: |
+          $tag = if ("${{ github.event_name }}" -eq "workflow_dispatch") { "${{ inputs.version }}" } else { "${{ github.ref_name }}" }
+          $base = "${{ env.SLUG }}-$tag-windows-x64"
+          $artefacts = "build/RoomHHN16_artefacts/Release"
+          $stage = "dist/$base"
+
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          New-Item -ItemType Directory -Force -Path "release-assets" | Out-Null
+
+          Copy-Item -Recurse -Force "$artefacts/VST3/${{ env.PLUGIN_NAME }}.vst3" "$stage/"
+          Copy-Item -Recurse -Force "$artefacts/LV2/${{ env.PLUGIN_NAME }}.lv2"   "$stage/"
+          Copy-Item -Force          "$artefacts/Standalone/${{ env.PLUGIN_NAME }}.exe" "$stage/"
+          Copy-Item -Force          "README.md", "LICENSE" "$stage/"
+
+          $zipPath = "release-assets/$base.zip"
+          Compress-Archive -Path $stage -DestinationPath $zipPath -Force
+          $hash = (Get-FileHash -Algorithm SHA256 -Path $zipPath).Hash.ToLower()
+          "$hash  $base.zip" | Out-File -Encoding ascii -NoNewline "release-assets/$base.sha256"
+          Add-Content -Encoding ascii "release-assets/$base.sha256" ""
+          Get-ChildItem release-assets
+
+      - name: Upload Windows release assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-windows
+          path: release-assets/*
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [ build-linux, build-macos, build-windows ]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Download all release assets
+        uses: actions/download-artifact@v4
+        with:
+          path: all-assets
+          merge-multiple: true
+
+      - name: List assets
+        run: ls -lh all-assets
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: "Room HH-N16 ${{ github.ref_name }}"
+          generate_release_notes: true
+          body: |
+            ## Downloads
+
+            Prebuilt binaries for **Linux (x86-64)**, **macOS (Universal: Apple Silicon & Intel)**, and **Windows (x64)**:
+
+            - **Linux (`x86-64`):** VST3, LV2 & Standalone (built on Ubuntu 22.04 / glibc 2.35+, portable `x86-64` without AVX requirement)
+              ```bash
+              tar -xzf Room-HH-N16-${{ github.ref_name }}-linux-x86_64.tar.gz
+              cd Room-HH-N16-${{ github.ref_name }}-linux-x86_64
+              ./install.sh
+              ```
+            - **macOS (Universal `arm64` + `x86_64`):** VST3, AU (`.component`), LV2 & Standalone (`.app`)
+              Copy `.vst3` to `~/Library/Audio/Plug-Ins/VST3/`, `.component` to `~/Library/Audio/Plug-Ins/Components/`, and `.lv2` to `~/Library/Audio/Plug-Ins/LV2/`.
+              *(Bundles are ad-hoc signed; if Gatekeeper prompts on first launch, run `xattr -cr` on the extracted folder.)*
+            - **Windows (`x64`):** VST3, LV2 & Standalone (`.exe`)
+              Copy `Room HH-N16.vst3` to `C:\Program Files\Common Files\VST3\` and `Room HH-N16.lv2` to `C:\Program Files\Common Files\LV2\`.
+
+            ### External XML Presets
+            All 28 factory presets are created automatically on first launch in:
+            - **Linux:** `~/.config/Haba the Jut/Room HH-N16/Presets/`
+            - **macOS:** `~/Library/Application Support/Haba the Jut/Room HH-N16/Presets/`
+            - **Windows:** `%APPDATA%\Haba the Jut\Room HH-N16\Presets\`
+          files: |
+            all-assets/*

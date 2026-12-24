@@ -135,7 +135,7 @@ public:
                        int buttonX, int buttonY, int buttonW, int buttonH,
                        juce::ComboBox& box) override
     {
-        juce::ignoreUnused (isButtonDown, buttonY);
+        juce::ignoreUnused (isButtonDown, buttonY, buttonH);
         const auto area = juce::Rectangle<float> (0.5f, 0.5f, width - 1.0f, height - 1.0f);
 
         g.setColour (box.findColour (juce::ComboBox::backgroundColourId));

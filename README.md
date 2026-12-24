@@ -1,6 +1,6 @@
 # Room HH-N16
 
-**Room HH-N16** is a True-Stereo room simulation and algorithmic reverb audio plugin (**VST3**, **LV2**, and **Standalone**) built with C++17 and [JUCE](https://juce.com/).
+**Room HH-N16** is a cross-platform True-Stereo room simulation and algorithmic reverb audio plugin (**VST3**, **AU**, **LV2**, and **Standalone**) for **Linux**, **macOS (Universal)**, and **Windows**, built with C++17 and [JUCE](https://juce.com/).
 
 At its core sits a mathematically lossless **$N = 16$ Permuted Householder Feedback Delay Network (FDN)** with orthogonal Givens L/R cross-feed, paired with a **3D Image-Source True-Stereo Early Reflections engine** across 12 physical room geometries and exact **ISO $RT_{60}(f)$** frequency-dependent absorption up to **70 seconds**.
 
@@ -59,33 +59,70 @@ On first launch, all 28 factory presets are automatically exported into categori
 
 ---
 
+## Installation (Prebuilt Releases)
+
+Prebuilt binaries for **Linux (x86-64)**, **macOS (Universal: Apple Silicon & Intel)**, and **Windows (x64)** are available on the [Releases](https://github.com/HagenBarz/Room-HH-N16/releases) page:
+
+- **Linux (`x86-64`):** Extract the `.tar.gz` archive and run `./install.sh` (installs VST3, LV2 & Standalone for the current user without `sudo`; supports `--uninstall` and `sudo ./install.sh --system`).
+- **macOS (Universal):** Extract the `.zip` archive and copy:
+  - `Room HH-N16.vst3` → `~/Library/Audio/Plug-Ins/VST3/`
+  - `Room HH-N16.component` → `~/Library/Audio/Plug-Ins/Components/`
+  - `Room HH-N16.lv2` → `~/Library/Audio/Plug-Ins/LV2/`
+  - `Room HH-N16.app` → `/Applications/` *(optional)*
+- **Windows (`x64`):** Extract the `.zip` archive and copy:
+  - `Room HH-N16.vst3` → `C:\Program Files\Common Files\VST3\`
+  - `Room HH-N16.lv2` → `C:\Program Files\Common Files\LV2\`
+
+---
+
 ## Building from Source
 
 ### Prerequisites
-- C++17 compiler (`g++` / `clang++` / MSVC)
-- [JUCE](https://github.com/juce-framework/JUCE) (tested with JUCE 9.0.x) and Projucer
-- On Linux: ALSA, FreeType2, Fontconfig, libcurl, GTK+3 / WebKit2GTK development packages
+- CMake 3.22+ and a C++17 compiler (`g++` / `clang++` / Xcode / MSVC 2022)
+- Git (CMake automatically fetches **JUCE 9.0.7** via `FetchContent` if `-DJUCE_DIR` is not specified)
+- **Linux only:** ALSA, FreeType2, Fontconfig, X11, OpenGL, and GTK+3 development packages (no WebKit2GTK or libcurl required):
+  ```bash
+  sudo apt-get install build-essential cmake ninja-build pkg-config \
+    libasound2-dev libfontconfig1-dev libfreetype6-dev libgl1-mesa-dev \
+    libglu1-mesa-dev libgtk-3-dev libx11-dev libxcomposite-dev libxcursor-dev \
+    libxext-dev libxinerama-dev libxrandr-dev libxrender-dev
+  ```
 
-### Build Steps (Linux / Projucer)
-1. Open `Room HH-N16.jucer` in **Projucer**.
-2. Point the JUCE module paths to your local JUCE checkout and save the project (this generates `Builds/` and `JuceLibraryCode/`).
-3. Build **VST3**, **LV2**, and **Standalone** in Release mode:
-   ```bash
-   make -C Builds/LinuxMakefile CONFIG=Release -j$(nproc)
-   ```
+### Cross-Platform CMake Build
 
-### Running the Standalone DSP Verification Suite
-The DSP core in `Source/DSP/` is completely JUCE-independent and includes a standalone C++17 verification harness testing matrix orthogonality, filter passivity, True-Stereo 4-path separation, multi-band Schroeder $RT_{60}$ across 44.1 / 48 / 96 kHz, IACC decorrelation, and automation stability:
-
+#### Linux
 ```bash
-g++ -O3 -std=c++17 -fno-math-errno -fno-trapping-math Tests/dsp_verify.cpp -o Tests/dsp_verify
-./Tests/dsp_verify
+cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build --parallel
 ```
 
-To also export True-Stereo impulse responses (`ir_left_source.wav`, `ir_right_source.wav`, `ir_center_source.wav`):
+#### macOS (Universal: Apple Silicon + Intel)
+```bash
+cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
+cmake --build build --parallel
+```
+
+#### Windows (x64, Visual Studio 2022)
+```powershell
+cmake -B build -A x64
+cmake --build build --config Release --parallel
+```
+
+Built plugins are placed in `build/RoomHHN16_artefacts/Release/`. Pass `-DJUCE_DIR=/path/to/JUCE` to build against a local JUCE checkout offline, or `-DROOMHHN16_COPY_PLUGIN_AFTER_BUILD=ON` to install plugins automatically after building.
+
+### Running the Standalone DSP Verification Suite
+The DSP core in `Source/DSP/` is completely JUCE-independent and includes an automated C++17 verification harness testing matrix orthogonality, filter passivity, True-Stereo 4-path separation, multi-band Schroeder $RT_{60}$ across 44.1 / 48 / 96 kHz, IACC decorrelation, and automation stability.
+
+Run it via CTest right after building:
 
 ```bash
-./Tests/dsp_verify --dump-wav
+ctest --test-dir build -C Release --output-on-failure
+```
+
+To export True-Stereo impulse responses (`ir_left_source.wav`, `ir_right_source.wav`, `ir_center_source.wav`):
+
+```bash
+./build/dsp_verify --dump-wav
 ```
 
 ---
@@ -93,6 +130,9 @@ To also export True-Stereo impulse responses (`ir_left_source.wav`, `ir_right_so
 ## Project Structure
 
 ```text
+CMakeLists.txt            # Cross-platform CMake build (Linux / macOS / Windows)
+packaging/linux/
+  install.sh              # User & system-wide Linux installer / uninstaller
 Source/
   DSP/
     DelayLine.h           # Guard-mirrored power-of-two ring buffer (Linear & 4-pt Hermite)
@@ -109,7 +149,7 @@ Source/
   PluginProcessor.h / .cpp
   PluginEditor.h / .cpp
 Tests/
-  dsp_verify.cpp          # Automated DSP measurement & verification suite
+  dsp_verify.cpp          # Automated DSP measurement & verification suite (CTest)
 ```
 
 ---

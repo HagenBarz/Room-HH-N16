@@ -326,12 +326,12 @@ void RoomHHN16AudioProcessorEditor::showSavePresetDialog()
         suggestedFile,
         "*.xml");
 
-    constexpr int flags = juce::FileBrowserComponent::saveMode
-                        | juce::FileBrowserComponent::canSelectFiles
-                        | juce::FileBrowserComponent::warnAboutOverwriting;
+    constexpr int chooserFlags = juce::FileBrowserComponent::saveMode
+                               | juce::FileBrowserComponent::canSelectFiles
+                               | juce::FileBrowserComponent::warnAboutOverwriting;
 
     juce::Component::SafePointer<RoomHHN16AudioProcessorEditor> safeThis (this);
-    fileChooser_->launchAsync (flags, [safeThis] (const juce::FileChooser& fc)
+    fileChooser_->launchAsync (chooserFlags, [safeThis] (const juce::FileChooser& fc)
     {
         if (safeThis == nullptr)
             return;
@@ -413,7 +413,7 @@ RoomHHN16AudioProcessorEditor::RoomHHN16AudioProcessorEditor (RoomHHN16AudioProc
 
     // External XML preset selector (< [Preset Menu] > [SAVE])
     updatePresetLabel();
-    presetMenuBtn_.setTooltip ("Browse XML presets (~/.config/Haba the Jut/Room HH-N16/Presets)");
+    presetMenuBtn_.setTooltip ("Browse XML presets (" + PresetManager::getPresetsRootDirectory().getFullPathName() + ")");
     presetMenuBtn_.onClick = [this] { showPresetMenu(); };
 
     prevPresetBtn_.setTooltip ("Previous preset");

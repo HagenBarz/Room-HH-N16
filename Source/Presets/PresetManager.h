@@ -99,9 +99,12 @@ public:
 
     static juce::File getPluginDataDirectory()
     {
-        return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
-            .getChildFile (kCompanyDir)
-            .getChildFile (kPluginDir);
+        auto base = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory);
+       #if JUCE_MAC
+        base = base.getChildFile ("Application Support");
+       #endif
+        return base.getChildFile (kCompanyDir)
+                   .getChildFile (kPluginDir);
     }
 
     static juce::File getPresetsRootDirectory()
@@ -408,7 +411,7 @@ public:
     }
 
     /**
-     * Rescans ~/.config/Haba the Jut/Room HH-N16/Presets recursively.
+     * Rescans the external XML presets directory recursively.
      */
     void rescan()
     {

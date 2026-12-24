@@ -1,0 +1,95 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  JUCE_TAG: "9.0.7"
+
+jobs:
+  build:
+    name: Build & Test (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux x86-64
+            os: ubuntu-22.04
+          - name: macOS Universal
+            os: macos-15
+          - name: Windows x64
+            os: windows-2022
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Checkout JUCE ${{ env.JUCE_TAG }}
+        uses: actions/checkout@v4
+        with:
+          repository: juce-framework/JUCE
+          ref: ${{ env.JUCE_TAG }}
+          path: _juce
+          fetch-depth: 1
+
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            ninja-build \
+            pkg-config \
+            libasound2-dev \
+            libfontconfig1-dev \
+            libfreetype6-dev \
+            libgl1-mesa-dev \
+            libglu1-mesa-dev \
+            libgtk-3-dev \
+            libx11-dev \
+            libxcomposite-dev \
+            libxcursor-dev \
+            libxext-dev \
+            libxinerama-dev \
+            libxrandr-dev \
+            libxrender-dev
+
+      - name: Configure (Linux)
+        if: runner.os == 'Linux'
+        run: >
+          cmake -B build -G Ninja
+          -DCMAKE_BUILD_TYPE=Release
+          -DJUCE_DIR="${{ github.workspace }}/_juce"
+          -DROOMHHN16_BUILD_TESTS=ON
+
+      - name: Configure (macOS Universal)
+        if: runner.os == 'macOS'
+        run: >
+          cmake -B build
+          -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
+          -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+          -DJUCE_DIR="${{ github.workspace }}/_juce"
+          -DROOMHHN16_BUILD_TESTS=ON
+
+      - name: Configure (Windows x64)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: >
+          cmake -B build -A x64
+          -DJUCE_DIR="${{ github.workspace }}/_juce"
+          -DROOMHHN16_BUILD_TESTS=ON
+
+      - name: Build plugins & DSP test suite
+        run: cmake --build build --config Release --parallel
+
+      - name: Run DSP verification suite (CTest)
+        run: ctest --test-dir build -C Release --output-on-failure

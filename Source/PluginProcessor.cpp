@@ -182,7 +182,7 @@ RoomHHN16AudioProcessor::RoomHHN16AudioProcessor()
     widthParam_     = apvts_.getRawParameterValue (ParamIDs::width);
     mixParam_       = apvts_.getRawParameterValue (ParamIDs::mix);
 
-    // Initialize external XML preset store (~/.config/Haba the Jut/Room HH-N16/Presets)
+    // Initialize external XML preset store (platform user application data directory)
     presetManager_.initialize();
     currentProgram_.store (std::max (0, presetManager_.getCurrentPresetIndex()), std::memory_order_relaxed);
 }
