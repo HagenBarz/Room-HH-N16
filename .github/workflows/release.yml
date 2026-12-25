@@ -216,7 +216,7 @@ jobs:
   publish-release:
     name: Publish GitHub Release
     needs: [ build-linux, build-macos, build-windows ]
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-22.04
     steps:
       - name: Download all release assets
@@ -231,7 +231,8 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          name: "Room HH-N16 ${{ github.ref_name }}"
+          tag_name: ${{ inputs.version || github.ref_name }}
+          name: "Room HH-N16 ${{ inputs.version || github.ref_name }}""
           generate_release_notes: true
           body: |
             ## Downloads
