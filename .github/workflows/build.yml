@@ -1,0 +1,466 @@
+name: Build
+
+# ===========================================================================
+# Plugin-specific configuration (ONLY edit these 4 lines for a new plugin)
+# ===========================================================================
+env:
+  TARGET_NAME: RoomHHN16
+  PRODUCT_NAME: Room HH-N16
+  ARTIFACT_PREFIX: Room-HH-N16
+  RELEASE_TITLE: Room HH-N16
+
+# ===========================================================================
+# Standard portable workflow (identical across all plugins)
+# ===========================================================================
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*'
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to assign this build to (e.g. v1.0.1) — leave empty for a regular CI build'
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            platform: linux-x86_64
+          - os: windows-latest
+            platform: windows-x86_64
+          - os: macos-latest
+            platform: macos-universal
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Resolve version
+        id: ver
+        shell: bash
+        run: |
+          RAW="${{ inputs.version }}"
+          if [[ -z "$RAW" && "${{ github.ref_type }}" == "tag" ]]; then
+            RAW="${{ github.ref_name }}"
+          fi
+
+          if [[ -n "$RAW" ]]; then
+            CLEAN="${RAW#v}"
+            if [[ ! "$CLEAN" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "::error::Invalid version '$RAW'. Expected format: vMAJOR.MINOR.PATCH (e.g. v1.0.1)"
+              exit 1
+            fi
+            echo "tag=v${CLEAN}" >> "$GITHUB_OUTPUT"
+            echo "cmake_version=${CLEAN}" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=dev" >> "$GITHUB_OUTPUT"
+            echo "cmake_version=" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y zip libasound2-dev libjack-jackd2-dev ladspa-sdk \
+            libfreetype-dev libfontconfig1-dev libx11-dev libxcomposite-dev \
+            libxcursor-dev libxext-dev libxi-dev libxinerama-dev libxrandr-dev \
+            libxrender-dev libglu1-mesa-dev mesa-common-dev
+
+      - name: Configure
+        shell: bash
+        run: |
+          CMAKE_ARGS=(-S . -B build -DCMAKE_BUILD_TYPE=Release)
+          if [[ -n "${{ steps.ver.outputs.cmake_version }}" ]]; then
+            CMAKE_ARGS+=("-DPLUGIN_VERSION=${{ steps.ver.outputs.cmake_version }}")
+          fi
+          cmake "${CMAKE_ARGS[@]}"
+
+      - name: Build
+        run: cmake --build build --config Release --parallel 4
+
+      - name: Run DSP verification suite
+        run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Package (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE="${{ env.ARTIFACT_PREFIX }}-${{ steps.ver.outputs.tag }}-${{ matrix.platform }}"
+          ART="build/${{ env.TARGET_NAME }}_artefacts/Release"
+          STAGE="dist/${BASE}"
+          NAME="${{ env.PRODUCT_NAME }}"
+
+          mkdir -p "${STAGE}/VST3" "${STAGE}/LV2" "${STAGE}/Standalone"
+          cp -a "${ART}/VST3/${NAME}.vst3" "${STAGE}/VST3/"
+          cp -a "${ART}/LV2/${NAME}.lv2" "${STAGE}/LV2/"
+          cp -a "${ART}/Standalone/${NAME}" "${STAGE}/Standalone/"
+          cp -a README.md LICENSE "${STAGE}/"
+
+          find "${STAGE}/VST3" "${STAGE}/LV2" -type f -name "*.so" -exec strip --strip-unneeded {} +
+          strip "${STAGE}/Standalone/${NAME}"
+          chmod +x "${STAGE}/Standalone/${NAME}"
+
+          {
+            echo '#!/usr/bin/env bash'
+            echo 'set -euo pipefail'
+            printf 'PRODUCT_NAME=%q\n' "${NAME}"
+            cat <<'EOF'
+          SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+          INSTALL_VST3=1
+          INSTALL_LV2=1
+          INSTALL_STANDALONE=1
+          SYSTEM_WIDE=0
+          UNINSTALL=0
+
+          usage() {
+            cat <<USAGE
+          ${PRODUCT_NAME} - Linux Installer
+
+          Usage:
+            ./install.sh                  Install VST3, LV2 & Standalone for current user
+            ./install.sh --vst3-only      Install VST3 only (~/.vst3/Haba the Jut/)
+            ./install.sh --lv2-only       Install LV2 only (~/.lv2/)
+            ./install.sh --uninstall      Remove user installation
+            sudo ./install.sh --system    Install system-wide (/usr/local)
+            sudo ./install.sh --system --uninstall
+                                          Remove system-wide installation
+          USAGE
+          }
+
+          for arg in "$@"; do
+            case "$arg" in
+              --vst3-only) INSTALL_LV2=0; INSTALL_STANDALONE=0 ;;
+              --lv2-only)  INSTALL_VST3=0; INSTALL_STANDALONE=0 ;;
+              --system)    SYSTEM_WIDE=1 ;;
+              --uninstall) UNINSTALL=1 ;;
+              -h|--help)   usage; exit 0 ;;
+              *)           echo "Unknown option: $arg" >&2; usage; exit 1 ;;
+            esac
+          done
+
+          if [[ $SYSTEM_WIDE -eq 1 ]]; then
+            if [[ $(id -u) -ne 0 ]]; then
+              echo "Error: --system requires root privileges (run with sudo)." >&2
+              exit 1
+            fi
+            VST3_DIR="/usr/local/lib/vst3/Haba the Jut"
+            LV2_DIR="/usr/local/lib/lv2"
+            BIN_DIR="/usr/local/bin"
+          else
+            VST3_DIR="${HOME}/.vst3/Haba the Jut"
+            LV2_DIR="${HOME}/.lv2"
+            BIN_DIR="${HOME}/.local/bin"
+          fi
+
+          if [[ $UNINSTALL -eq 1 ]]; then
+            rm -rf "${VST3_DIR}/${PRODUCT_NAME}.vst3"
+            rm -rf "${LV2_DIR}/${PRODUCT_NAME}.lv2"
+            rm -f  "${BIN_DIR}/${PRODUCT_NAME}"
+            rmdir "${VST3_DIR}" 2>/dev/null || true
+            echo "[OK] Removed ${PRODUCT_NAME}."
+            exit 0
+          fi
+
+          if [[ $INSTALL_VST3 -eq 1 ]]; then
+            mkdir -p "${VST3_DIR}"
+            rm -rf "${VST3_DIR}/${PRODUCT_NAME}.vst3"
+            cp -a "${SCRIPT_DIR}/VST3/${PRODUCT_NAME}.vst3" "${VST3_DIR}/"
+            echo "[OK] Installed VST3       -> ${VST3_DIR}/${PRODUCT_NAME}.vst3"
+          fi
+          if [[ $INSTALL_LV2 -eq 1 ]]; then
+            mkdir -p "${LV2_DIR}"
+            rm -rf "${LV2_DIR}/${PRODUCT_NAME}.lv2"
+            cp -a "${SCRIPT_DIR}/LV2/${PRODUCT_NAME}.lv2" "${LV2_DIR}/"
+            echo "[OK] Installed LV2        -> ${LV2_DIR}/${PRODUCT_NAME}.lv2"
+          fi
+          if [[ $INSTALL_STANDALONE -eq 1 ]]; then
+            mkdir -p "${BIN_DIR}"
+            install -m 755 "${SCRIPT_DIR}/Standalone/${PRODUCT_NAME}" "${BIN_DIR}/${PRODUCT_NAME}"
+            echo "[OK] Installed Standalone -> ${BIN_DIR}/${PRODUCT_NAME}"
+          fi
+          echo "Done! Rescan plugins in your DAW."
+          EOF
+          } > "${STAGE}/install.sh"
+          chmod +x "${STAGE}/install.sh"
+
+          (cd dist && zip -r -y "${BASE}.zip" "${BASE}" >/dev/null && sha256sum "${BASE}.zip" > "${BASE}.sha256")
+          rm -rf "${STAGE}"
+          ls -lh "dist/${BASE}.zip" "dist/${BASE}.sha256"
+
+      - name: Package (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE="${{ env.ARTIFACT_PREFIX }}-${{ steps.ver.outputs.tag }}-${{ matrix.platform }}"
+          ART="build/${{ env.TARGET_NAME }}_artefacts/Release"
+          STAGE="dist/${BASE}"
+          NAME="${{ env.PRODUCT_NAME }}"
+
+          mkdir -p "${STAGE}/AU" "${STAGE}/VST3" "${STAGE}/LV2" "${STAGE}/Standalone"
+          cp -R "${ART}/AU/${NAME}.component" "${STAGE}/AU/"
+          cp -R "${ART}/VST3/${NAME}.vst3" "${STAGE}/VST3/"
+          cp -R "${ART}/LV2/${NAME}.lv2" "${STAGE}/LV2/"
+          cp -R "${ART}/Standalone/${NAME}.app" "${STAGE}/Standalone/"
+          cp README.md LICENSE "${STAGE}/"
+
+          codesign --force --deep --sign - "${STAGE}/AU/${NAME}.component"
+          codesign --force --deep --sign - "${STAGE}/VST3/${NAME}.vst3"
+          codesign --force --deep --sign - "${STAGE}/Standalone/${NAME}.app"
+          for bin in "${STAGE}/LV2/${NAME}.lv2/"*.so "${STAGE}/LV2/${NAME}.lv2/"*.dylib; do
+            if [[ -f "$bin" ]]; then
+              codesign --force --sign - "$bin"
+            fi
+          done
+
+          {
+            echo '#!/usr/bin/env bash'
+            echo 'set -euo pipefail'
+            printf 'PRODUCT_NAME=%q\n' "${NAME}"
+            cat <<'EOF'
+          SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+          VST3_DIR="${HOME}/Library/Audio/Plug-Ins/VST3/Haba the Jut"
+          AU_DIR="${HOME}/Library/Audio/Plug-Ins/Components"
+          LV2_DIR="${HOME}/Library/Audio/Plug-Ins/LV2"
+          APP_DIR="/Applications"
+          [[ -w "${APP_DIR}" ]] || APP_DIR="${HOME}/Applications"
+
+          if [[ "${1:-}" == "--uninstall" ]]; then
+            rm -rf "${VST3_DIR}/${PRODUCT_NAME}.vst3"
+            rm -rf "${AU_DIR}/${PRODUCT_NAME}.component"
+            rm -rf "${LV2_DIR}/${PRODUCT_NAME}.lv2"
+            rm -rf "${APP_DIR}/${PRODUCT_NAME}.app"
+            rmdir "${VST3_DIR}" 2>/dev/null || true
+            echo "[OK] Removed ${PRODUCT_NAME}."
+            exit 0
+          fi
+
+          mkdir -p "${VST3_DIR}" "${AU_DIR}" "${LV2_DIR}" "${APP_DIR}"
+          rm -rf "${VST3_DIR}/${PRODUCT_NAME}.vst3" "${AU_DIR}/${PRODUCT_NAME}.component" \
+                 "${LV2_DIR}/${PRODUCT_NAME}.lv2" "${APP_DIR}/${PRODUCT_NAME}.app"
+
+          cp -R "${SCRIPT_DIR}/VST3/${PRODUCT_NAME}.vst3" "${VST3_DIR}/"
+          cp -R "${SCRIPT_DIR}/AU/${PRODUCT_NAME}.component" "${AU_DIR}/"
+          cp -R "${SCRIPT_DIR}/LV2/${PRODUCT_NAME}.lv2" "${LV2_DIR}/"
+          cp -R "${SCRIPT_DIR}/Standalone/${PRODUCT_NAME}.app" "${APP_DIR}/"
+
+          xattr -dr com.apple.quarantine \
+            "${VST3_DIR}/${PRODUCT_NAME}.vst3" \
+            "${AU_DIR}/${PRODUCT_NAME}.component" \
+            "${LV2_DIR}/${PRODUCT_NAME}.lv2" \
+            "${APP_DIR}/${PRODUCT_NAME}.app" 2>/dev/null || true
+
+          echo "[OK] Installed VST3       -> ${VST3_DIR}/${PRODUCT_NAME}.vst3"
+          echo "[OK] Installed AU         -> ${AU_DIR}/${PRODUCT_NAME}.component"
+          echo "[OK] Installed LV2        -> ${LV2_DIR}/${PRODUCT_NAME}.lv2"
+          echo "[OK] Installed Standalone -> ${APP_DIR}/${PRODUCT_NAME}.app"
+          echo "Done! Rescan plugins in your DAW."
+          EOF
+          } > "${STAGE}/install.sh"
+          chmod +x "${STAGE}/install.sh"
+
+          ditto -c -k --sequesterRsrc --keepParent "${STAGE}" "dist/${BASE}.zip"
+          (cd dist && shasum -a 256 "${BASE}.zip" > "${BASE}.sha256")
+          rm -rf "${STAGE}"
+          ls -lh "dist/${BASE}.zip" "dist/${BASE}.sha256"
+
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $Base = "${{ env.ARTIFACT_PREFIX }}-${{ steps.ver.outputs.tag }}-${{ matrix.platform }}"
+          $Art = "build/${{ env.TARGET_NAME }}_artefacts/Release"
+          $Stage = "dist/$Base"
+          $Name = "${{ env.PRODUCT_NAME }}"
+
+          New-Item -ItemType Directory -Force -Path "$Stage/VST3", "$Stage/LV2", "$Stage/Standalone" | Out-Null
+          Copy-Item -Recurse -Force "$Art/VST3/$Name.vst3" "$Stage/VST3/"
+          Copy-Item -Recurse -Force "$Art/LV2/$Name.lv2" "$Stage/LV2/"
+          Copy-Item -Force "$Art/Standalone/$Name.exe" "$Stage/Standalone/"
+          Copy-Item -Force "README.md", "LICENSE" "$Stage/"
+
+          $installHeader = "@echo off`r`nsetlocal`r`nset `"PRODUCT_NAME=$Name`"`r`n"
+          $installBody = @'
+          set "VST3_DEST=%CommonProgramFiles%\VST3\Haba the Jut"
+          set "LV2_DEST=%CommonProgramFiles%\LV2"
+          echo Installing %PRODUCT_NAME%...
+          if not exist "%VST3_DEST%" mkdir "%VST3_DEST%"
+          if errorlevel 1 (
+            echo ERROR: Could not create "%VST3_DEST%". Please right-click install.bat and choose "Run as administrator".
+            pause
+            exit /b 1
+          )
+          if not exist "%LV2_DEST%" mkdir "%LV2_DEST%"
+          xcopy /E /I /Y "%~dp0VST3\%PRODUCT_NAME%.vst3" "%VST3_DEST%\%PRODUCT_NAME%.vst3\" >nul
+          if errorlevel 1 (
+            echo ERROR: VST3 copy failed. Please run install.bat as Administrator.
+            pause
+            exit /b 1
+          )
+          xcopy /E /I /Y "%~dp0LV2\%PRODUCT_NAME%.lv2" "%LV2_DEST%\%PRODUCT_NAME%.lv2\" >nul
+          if errorlevel 1 (
+            echo ERROR: LV2 copy failed. Please run install.bat as Administrator.
+            pause
+            exit /b 1
+          )
+          echo [OK] Installed VST3 -> %VST3_DEST%\%PRODUCT_NAME%.vst3
+          echo [OK] Installed LV2  -> %LV2_DEST%\%PRODUCT_NAME%.lv2
+          echo Done! Rescan plugins in your DAW.
+          pause
+          '@
+          ($installHeader + $installBody) | Set-Content -Path "$Stage/install.bat" -Encoding ASCII
+
+          $uninstallBody = @'
+          set "VST3_DEST=%CommonProgramFiles%\VST3\Haba the Jut"
+          set "LV2_DEST=%CommonProgramFiles%\LV2"
+          if exist "%VST3_DEST%\%PRODUCT_NAME%.vst3" rmdir /S /Q "%VST3_DEST%\%PRODUCT_NAME%.vst3"
+          if exist "%LV2_DEST%\%PRODUCT_NAME%.lv2" rmdir /S /Q "%LV2_DEST%\%PRODUCT_NAME%.lv2"
+          echo [OK] Removed %PRODUCT_NAME%.
+          pause
+          '@
+          ($installHeader + $uninstallBody) | Set-Content -Path "$Stage/uninstall.bat" -Encoding ASCII
+
+          $ZipPath = "dist/$Base.zip"
+          Compress-Archive -Path $Stage -DestinationPath $ZipPath -Force
+          $Hash = (Get-FileHash -Algorithm SHA256 -Path $ZipPath).Hash.ToLower()
+          "$Hash  $Base.zip`n" | Set-Content -Path "dist/$Base.sha256" -Encoding ASCII -NoNewline
+          Remove-Item -Path $Stage -Recurse -Force
+          Get-ChildItem "dist/$Base.*"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.ARTIFACT_PREFIX }}-${{ steps.ver.outputs.tag }}-${{ matrix.platform }}
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    name: Assign build to release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v') || inputs.version != ''
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          path: release-artifacts
+          merge-multiple: true
+
+      - name: Upload to GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          RAW="${{ inputs.version }}"
+          if [[ -z "$RAW" ]]; then
+            RAW="${{ github.ref_name }}"
+          fi
+          TAG="v${RAW#v}"
+          PREFIX="${{ env.ARTIFACT_PREFIX }}"
+          TITLE="${{ env.RELEASE_TITLE }}"
+          PRODUCT="${{ env.PRODUCT_NAME }}"
+
+          cat > release-notes.md <<EOF
+          # ${TITLE} ${TAG}
+
+          Cross-platform release of **${TITLE}** with prebuilt binaries for Linux, macOS, and Windows.
+
+          > For a full feature overview, controls, and build-from-source instructions, see the [README](https://github.com/${GH_REPO}#readme).
+
+          ## Downloads
+
+          Each archive includes a matching \`.sha256\` checksum file, \`LICENSE\`, \`README.md\`, and an installer script.
+
+          | Platform | Archive | Checksum | Included Formats |
+          | :--- | :--- | :--- | :--- |
+          | Linux (\`x86_64\`) | \`${PREFIX}-${TAG}-linux-x86_64.zip\` | \`${PREFIX}-${TAG}-linux-x86_64.sha256\` | VST3, LV2, Standalone |
+          | macOS (Universal \`arm64\` + \`x86_64\`, macOS 11+) | \`${PREFIX}-${TAG}-macos-universal.zip\` | \`${PREFIX}-${TAG}-macos-universal.sha256\` | AU, VST3, LV2, Standalone |
+          | Windows (\`x86_64\`) | \`${PREFIX}-${TAG}-windows-x86_64.zip\` | \`${PREFIX}-${TAG}-windows-x86_64.sha256\` | VST3, LV2, Standalone |
+
+          ## Installation
+
+          ### Linux (\`x86_64\`)
+          \`\`\`bash
+          unzip ${PREFIX}-${TAG}-linux-x86_64.zip
+          cd ${PREFIX}-${TAG}-linux-x86_64
+          ./install.sh
+          \`\`\`
+          *(Supports \`--vst3-only\`, \`--lv2-only\`, \`--uninstall\`, and \`sudo ./install.sh --system\`.)*
+
+          Manual target paths:
+          - VST3: \`~/.vst3/Haba the Jut/\`
+          - LV2: \`~/.lv2/\`
+          - Standalone: \`~/.local/bin/${PRODUCT}\`
+
+          ### macOS (Universal \`arm64\` + \`x86_64\`)
+          \`\`\`bash
+          unzip ${PREFIX}-${TAG}-macos-universal.zip
+          cd ${PREFIX}-${TAG}-macos-universal
+          ./install.sh
+          \`\`\`
+          *(Ad-hoc signed, not Apple-notarized; \`./install.sh\` automatically clears \`com.apple.quarantine\`. Use \`./install.sh --uninstall\` to remove.)*
+
+          Manual target paths:
+          - VST3: \`~/Library/Audio/Plug-Ins/VST3/Haba the Jut/\`
+          - AU: \`~/Library/Audio/Plug-Ins/Components/\`
+          - LV2: \`~/Library/Audio/Plug-Ins/LV2/\`
+          - Standalone: \`/Applications/${PRODUCT}.app\`
+
+          ### Windows (\`x86_64\`)
+          Extract \`${PREFIX}-${TAG}-windows-x86_64.zip\` and right-click \`install.bat\` → **Run as administrator** (use \`uninstall.bat\` to remove).
+
+          Manual target paths:
+          - VST3: \`C:\\Program Files\\Common Files\\VST3\\Haba the Jut\\\`
+          - LV2: \`C:\\Program Files\\Common Files\\LV2\\\`
+          - Standalone: run \`Standalone\\${PRODUCT}.exe\` directly
+
+          ## Verifying Checksums
+
+          **Linux:**
+          \`\`\`bash
+          sha256sum -c ${PREFIX}-${TAG}-linux-x86_64.sha256
+          \`\`\`
+
+          **macOS:**
+          \`\`\`bash
+          shasum -a 256 -c ${PREFIX}-${TAG}-macos-universal.sha256
+          \`\`\`
+
+          **Windows (PowerShell):**
+          \`\`\`powershell
+          Get-FileHash .\\${PREFIX}-${TAG}-windows-x86_64.zip -Algorithm SHA256
+          Get-Content .\\${PREFIX}-${TAG}-windows-x86_64.sha256
+          \`\`\`
+          EOF
+
+          if gh release view "$TAG" --repo "$GH_REPO" >/dev/null 2>&1; then
+            while IFS= read -r asset; do
+              [[ -n "$asset" ]] || continue
+              if [[ ! -f "release-artifacts/${asset}" ]]; then
+                gh release delete-asset "$TAG" "$asset" --repo "$GH_REPO" --yes
+              fi
+            done < <(gh release view "$TAG" --repo "$GH_REPO" --json assets --jq '.assets[].name')
+            gh release upload "$TAG" release-artifacts/* --repo "$GH_REPO" --clobber
+            gh release edit "$TAG" --repo "$GH_REPO" --title "${TITLE} ${TAG}" --notes-file release-notes.md
+          else
+            gh release create "$TAG" release-artifacts/* \
+              --repo "$GH_REPO" \
+              --target "${{ github.sha }}" \
+              --title "${TITLE} ${TAG}" \
+              --notes-file release-notes.md
+          fi

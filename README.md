@@ -1,9 +1,5 @@
 # Room HH-N16
 
-**Room HH-N16** is a cross-platform True-Stereo room simulation and algorithmic reverb audio plugin (**VST3**, **AU**, **LV2**, and **Standalone**) for **Linux**, **macOS (Universal)**, and **Windows**, built with C++17 and [JUCE](https://juce.com/).
-
-At its core sits a mathematically lossless **$N = 16$ Permuted Householder Feedback Delay Network (FDN)** with orthogonal Givens L/R cross-feed, paired with a **3D Image-Source True-Stereo Early Reflections engine** across 12 physical room geometries and exact **ISO $RT_{60}(f)$** frequency-dependent absorption up to **70 seconds**.
-
 ![Room HH-N16 — Envelope View](docs/ui-envelope.png)
 *Time-domain Envelope view showing 3D Early Reflections, 3-band decay envelopes, and live stereo/correlation metering.*
 
@@ -11,6 +7,10 @@ At its core sits a mathematically lossless **$N = 16$ Permuted Householder Feedb
 *Frequency-dependent $RT_{60}$ view with Low/High crossovers and Input HPF/LPF excitation curves.*
 
 ---
+
+**Room HH-N16** is a cross-platform True-Stereo room simulation and algorithmic reverb audio plugin (**VST3**, **AU**, **LV2**, and **Standalone**) for **Linux**, **macOS (Universal)**, and **Windows**, built with C++17 and [JUCE](https://juce.com/).
+
+At its core sits a mathematically lossless **$N = 16$ Permuted Householder Feedback Delay Network (FDN)** with orthogonal Givens L/R cross-feed, paired with a **3D Image-Source True-Stereo Early Reflections engine** across 12 physical room geometries and exact **ISO $RT_{60}(f)$** frequency-dependent absorption up to **70 seconds**.
 
 ## Features
 
@@ -59,58 +59,96 @@ On first launch, all 28 factory presets are automatically exported into categori
 
 ---
 
-## Installation (Prebuilt Releases)
+## Formats
 
-Prebuilt binaries for **Linux (x86-64)**, **macOS (Universal: Apple Silicon & Intel)**, and **Windows (x64)** are available on the [Releases](https://github.com/HagenBarz/Room-HH-N16/releases) page:
+- VST3 (Linux, macOS, Windows)
+- LV2 (Linux, macOS, Windows)
+- AU (macOS)
+- Standalone (Linux, macOS, Windows)
 
-- **Linux (`x86-64`):** Extract the `.tar.gz` archive and run `./install.sh` (installs VST3, LV2 & Standalone for the current user without `sudo`; supports `--uninstall` and `sudo ./install.sh --system`).
-- **macOS (Universal):** Extract the `.zip` archive and copy:
-  - `Room HH-N16.vst3` → `~/Library/Audio/Plug-Ins/VST3/`
-  - `Room HH-N16.component` → `~/Library/Audio/Plug-Ins/Components/`
-  - `Room HH-N16.lv2` → `~/Library/Audio/Plug-Ins/LV2/`
-  - `Room HH-N16.app` → `/Applications/` *(optional)*
-- **Windows (`x64`):** Extract the `.zip` archive and copy:
-  - `Room HH-N16.vst3` → `C:\Program Files\Common Files\VST3\`
-  - `Room HH-N16.lv2` → `C:\Program Files\Common Files\LV2\`
+## Downloads & Installation
+
+Prebuilt binaries for **Linux (`x86_64`)**, **macOS (Universal `arm64` + `x86_64`, macOS 11+)**, and **Windows (`x86_64`)** are available on the [Releases](https://github.com/HagenBarz/Room-HH-N16/releases) page as `.zip` archives with matching `.sha256` checksum files.
+
+### Linux (`x86_64`)
+
+```bash
+unzip Room-HH-N16-vX.Y.Z-linux-x86_64.zip
+cd Room-HH-N16-vX.Y.Z-linux-x86_64
+./install.sh
+```
+
+Supports `--vst3-only`, `--lv2-only`, `--uninstall`, and `sudo ./install.sh --system`.
+
+Manual plugin folders:
+- **VST3:** `~/.vst3/Haba the Jut/`
+- **LV2:** `~/.lv2/`
+- **Standalone:** `~/.local/bin/Room HH-N16`
+
+### macOS (Universal `arm64` + `x86_64`)
+
+```bash
+unzip Room-HH-N16-vX.Y.Z-macos-universal.zip
+cd Room-HH-N16-vX.Y.Z-macos-universal
+./install.sh
+```
+
+Release builds are ad-hoc signed (not Apple-notarized); `./install.sh` automatically clears `com.apple.quarantine`. Use `./install.sh --uninstall` to remove.
+
+Manual plugin folders:
+- **VST3:** `~/Library/Audio/Plug-Ins/VST3/Haba the Jut/`
+- **AU:** `~/Library/Audio/Plug-Ins/Components/`
+- **LV2:** `~/Library/Audio/Plug-Ins/LV2/`
+- **Standalone:** `/Applications/Room HH-N16.app`
+
+### Windows (`x86_64`)
+
+Extract `Room-HH-N16-vX.Y.Z-windows-x86_64.zip` and right-click `install.bat` → **Run as administrator** (use `uninstall.bat` to remove).
+
+Manual plugin folders:
+- **VST3:** `C:\Program Files\Common Files\VST3\Haba the Jut\`
+- **LV2:** `C:\Program Files\Common Files\LV2\`
+- **Standalone:** `Standalone\Room HH-N16.exe`
+
+### Verifying Checksums
+
+```bash
+# Linux
+sha256sum -c Room-HH-N16-vX.Y.Z-linux-x86_64.sha256
+
+# macOS
+shasum -a 256 -c Room-HH-N16-vX.Y.Z-macos-universal.sha256
+```
+
+```powershell
+# Windows (PowerShell)
+Get-FileHash .\Room-HH-N16-vX.Y.Z-windows-x86_64.zip -Algorithm SHA256
+Get-Content .\Room-HH-N16-vX.Y.Z-windows-x86_64.sha256
+```
 
 ---
 
 ## Building from Source
 
-### Prerequisites
-- CMake 3.22+ and a C++17 compiler (`g++` / `clang++` / Xcode / MSVC 2022)
-- Git (CMake automatically fetches **JUCE 9.0.7** via `FetchContent` if `-DJUCE_DIR` is not specified)
-- **Linux only:** ALSA, FreeType2, Fontconfig, X11, OpenGL, and GTK+3 development packages (no WebKit2GTK or libcurl required):
-  ```bash
-  sudo apt-get install build-essential cmake ninja-build pkg-config \
-    libasound2-dev libfontconfig1-dev libfreetype6-dev libgl1-mesa-dev \
-    libglu1-mesa-dev libgtk-3-dev libx11-dev libxcomposite-dev libxcursor-dev \
-    libxext-dev libxinerama-dev libxrandr-dev libxrender-dev
-  ```
+### CMake (Recommended, Cross-Platform)
 
-### Cross-Platform CMake Build
+Requirements:
 
-#### Linux
+- CMake 3.22+
+- A C++17 compiler (GCC/Clang on Linux, Xcode/Clang on macOS, MSVC on Windows)
+- JUCE 9 (fetched automatically via CMake `FetchContent`, or pass a local checkout via `-DJUCE_DIR=/path/to/JUCE`)
+
+Configure and build (Release):
+
 ```bash
-cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-cmake --build build --parallel
-```
-
-#### macOS (Universal: Apple Silicon + Intel)
-```bash
-cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
-cmake --build build --parallel
-```
-
-#### Windows (x64, Visual Studio 2022)
-```powershell
-cmake -B build -A x64
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --config Release --parallel
 ```
 
-Built plugins are placed in `build/RoomHHN16_artefacts/Release/`. Pass `-DJUCE_DIR=/path/to/JUCE` to build against a local JUCE checkout offline, or `-DROOMHHN16_COPY_PLUGIN_AFTER_BUILD=ON` to install plugins automatically after building.
+The built plugins are written to `build/RoomHHN16_artefacts/Release/`. To automatically copy plugins to your plugin directories after building (including VST3 into `.../VST3/Haba the Jut/`), add `-DPLUGIN_COPY_AFTER_BUILD=ON`.
 
 ### Running the Standalone DSP Verification Suite
+
 The DSP core in `Source/DSP/` is completely JUCE-independent and includes an automated C++17 verification harness testing matrix orthogonality, filter passivity, True-Stereo 4-path separation, multi-band Schroeder $RT_{60}$ across 44.1 / 48 / 96 kHz, IACC decorrelation, and automation stability.
 
 Run it via CTest right after building:
@@ -131,8 +169,6 @@ To export True-Stereo impulse responses (`ir_left_source.wav`, `ir_right_source.
 
 ```text
 CMakeLists.txt            # Cross-platform CMake build (Linux / macOS / Windows)
-packaging/linux/
-  install.sh              # User & system-wide Linux installer / uninstaller
 Source/
   DSP/
     DelayLine.h           # Guard-mirrored power-of-two ring buffer (Linear & 4-pt Hermite)
@@ -154,8 +190,23 @@ Tests/
 
 ---
 
+## Credits & Third-Party Libraries
+
+- **[JUCE Framework](https://juce.com/) ([GitHub](https://github.com/juce-framework/JUCE))**  
+  Cross-platform C++ audio plugin and GUI framework by Raw Material Software Limited.  
+  *License: GNU General Public License v3.0 (GPL-3.0) / JUCE Commercial License.*
+
+- **[Steinberg VST3 Interface](https://www.steinberg.net/)**  
+  VST is a registered trademark of Steinberg Media Technologies GmbH.
+
+---
+
 ## License
 
-Copyright (C) Haba the Jut ([hagenbarz.de](https://hagenbarz.de))
+Because this project uses the open-source edition of the **JUCE** framework, it is distributed under the **[GNU General Public License v3.0 (GPL-3.0)](LICENSE)**.
 
-This project is licensed under the **GNU General Public License v3.0 (GPLv3)** — see the [LICENSE](LICENSE) file for details.
+---
+
+## Author
+
+**Hagen Barz** – [hagenbarz.de](https://hagenbarz.de)
